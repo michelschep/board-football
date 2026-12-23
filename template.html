@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table football 3v3 – neural networks</title>
+<meta name="claude:search" content="Turn-based table football game, 3 vs 3 in the style of Subbuteo: you flick a piece with a slingshot motion, the ball rolls with real collision physics. Teams can be controlled by a human or a self-learning neural network, and you can train NN teams live with neuro-evolution. Dark theme with a green pitch and wooden boards.">
+<style>
+:root{--bg:#0e1620;--panel:#162231;--line:#25364b;--tx:#e8eef5;--mut:#8fa3b8;--acc:#f2c14e;--red:#e5484d;--blue:#3e8bff}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:14px 12px 40px}
+.wrap{max-width:980px;margin:0 auto}
+h1{font-size:22px;margin:0 0 2px;letter-spacing:.2px}
+.sub{color:var(--mut);margin:0 0 12px;font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Table football</h1>
+<p class="sub">Real Subbuteo rules: you keep possession as long as your piece touches the ball. Noise in your flick keeps it from ever being fully predictable.</p>
+
+<style>
+.hud{display:grid;grid-template-columns:minmax(0,1fr) 128px minmax(0,1fr);align-items:center;gap:8px;height:84px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px}
+.team{display:flex;align-items:center;gap:8px;font-weight:600;min-width:0}
+.team small{display:block;font-weight:400;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.team>div{min-width:0}.team>div>span:first-child{display:inline-block;min-width:3.4em}
+.team{padding:6px 7px}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.25)}
+input[type=color]{width:44px;height:34px;padding:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.stats .sh{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score{white-space:nowrap;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:2px}
+.mid{text-align:center;color:var(--mut);font-size:12px;white-space:nowrap}.hud .mid{height:16px;line-height:16px}
+.turn-atk{outline:2px solid #ffb02e;outline-offset:3px;border-radius:8px}.turn-def{outline:2px solid #b388ff;outline-offset:3px;border-radius:8px}
+.role{display:inline-block;min-width:60px;text-align:center;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.6px;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px;color:#1b1500}
+.role.atk{background:#ffb02e}.role.def{background:#b388ff;color:#16102b}
+.fieldrow{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.fieldrow .stage{flex:1 1 420px;min-width:0}
+.stats{flex:0 0 100%;display:grid;grid-template-columns:58px 1fr 58px;gap:4px 6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px}
+.stats .sub{font-size:11px;font-weight:600;opacity:.85}.stats .sl.sub{white-space:normal;line-height:1.2;overflow:visible}
+.stats .sh{font-weight:700;font-size:11px;color:var(--mut);text-align:center}.stats .sh.r{color:var(--red)}.stats .sh.b{color:var(--blue)}
+.stats .sl{color:var(--mut);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stats .sv{font-weight:800;font-size:15px;text-align:center;font-variant-numeric:tabular-nums}
+@media (min-width:760px){.stats{flex:0 0 240px;grid-template-columns:52px 1fr 52px;padding:10px 8px}.stats .sl{white-space:normal;line-height:1.2}}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#0a0f16}
+canvas#cv{display:block;width:100%;touch-action:none;cursor:default}
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.62);text-align:center}
+.ov.on{display:flex}
+.ov .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;max-width:80%}
+.ov h2{margin:0 0 4px;font-size:19px}
+.srow{display:flex;gap:10px;align-items:center}.srow .status{flex:1}.srow .btn{flex:none;padding:7px 11px}.srow .btn[hidden]{display:none}
+.status{height:calc(2 * 1.45em);margin:8px 2px;color:var(--mut);font-size:14px;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+</style>
+<div class="hud">
+  <div class="team" id="tA"><span class="dot" id="dA" style="background:var(--red)"></span><div><span id="nA">Red</span><em class="role atk" id="rA" style="visibility:hidden">ATTACK</em><small id="lA"></small></div></div>
+  <div style="text-align:center;min-width:0"><div class="score"><span id="sA">0</span> – <span id="sB">0</span></div><div class="mid" id="turnInfo"></div></div>
+  <div class="team" id="tB" style="text-align:right;flex-direction:row-reverse"><span class="dot" id="dB" style="background:var(--blue)"></span><div><span id="nB">Blue</span><em class="role atk" id="rB" style="visibility:hidden">ATTACK</em><small id="lB"></small></div></div>
+</div>
+<div class="fieldrow"><div class="stage"><canvas id="cv"></canvas>
+  <div class="ov" id="ov"><div class="box"><h2 id="ovT"></h2><p id="ovP" style="margin:0;color:var(--mut)"></p></div></div>
+</div>
+<div class="stats" id="stats"><div class="sh r" id="shA">Red</div><div class="sh m">Stats</div><div class="sh b" id="shB">Blue</div>
+<div class="sv" id="s_a0">0</div><div class="sl">Attacking flicks</div><div class="sv" id="s_a1">0</div>
+<div class="sv sub" id="s_l0">0</div><div class="sl sub">↳ ball lost</div><div class="sv sub" id="s_l1">0</div>
+<div class="sv sub" id="s_x0">0</div><div class="sl sub">&nbsp;&nbsp;of which ball missed</div><div class="sv sub" id="s_x1">0</div>
+<div class="sv sub" id="s_g0">0</div><div class="sl sub">↳ goal</div><div class="sv sub" id="s_g1">0</div>
+<div class="sv sub" id="s_o0">0</div><div class="sl sub">↳ own goal (counts for opponent)</div><div class="sv sub" id="s_o1">0</div>
+<div class="sv sub" id="s_h0">0</div><div class="sl sub">↳ ball kept</div><div class="sv sub" id="s_h1">0</div>
+<div class="sv" id="s_m0">0</div><div class="sl">Block moments</div><div class="sv" id="s_m1">0</div>
+<div class="sv sub" id="s_b0">0</div><div class="sl sub">↳ block flick made</div><div class="sv sub" id="s_b1">0</div>
+<div class="sv sub" id="s_k0">0</div><div class="sl sub">↳ did nothing</div><div class="sv sub" id="s_k1">0</div>
+<div class="sv" id="s_f0">0</div><div class="sl">Fouls</div><div class="sv" id="s_f1">0</div>
+<div class="sv sub" id="s_a_0">0</div><div class="sl sub">↳ opponent touched first</div><div class="sv sub" id="s_a_1">0</div>
+<div class="sv sub" id="s_b_0">0</div><div class="sl sub">↳ block: ball touched or moved</div><div class="sv sub" id="s_b_1">0</div>
+<div class="sv sub" id="s_c_0">0</div><div class="sl sub">↳ block: attacker touched or moved</div><div class="sv sub" id="s_c_1">0</div></div></div>
+</div>
+<div class="srow"><div class="status" id="status"></div><button class="btn" id="skipB" hidden>No block</button></div>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label.f{display:block;font-size:12px;color:var(--mut)}
+select,input[type=range],textarea,input[type=text],input[type=number]{width:100%;margin-top:4px}
+select,textarea,input[type=text],input[type=number]{background:#0f1a27;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+.btn{background:#22344a;color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px 13px;font:inherit;cursor:pointer}
+.btn:hover{background:#2b4160}.btn.pri{background:var(--acc);color:#1b1500;border-color:var(--acc);font-weight:700}
+.btn.on{outline:2px solid var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+details.panel summary{cursor:pointer;font-weight:700}
+.lgl label{display:inline-flex;align-items:center;gap:4px;margin:4px 12px 4px 0;font-size:13px}.lgl input{width:auto;margin:0}
+table.lg{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.lg th,.lg td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line)}.lg th:nth-child(2),.lg td:nth-child(2){text-align:left}.lg tr.top td{color:#ffb02e;font-weight:700}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.kv div{background:#0f1a27;border-radius:8px;padding:6px 9px;font-size:12px;color:var(--mut)}
+.kv b{display:block;color:var(--tx);font-size:16px;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:#0f1a27;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+canvas#ch{width:100%;height:96px;background:#0f1a27;border-radius:8px}
+ul.how{margin:8px 0 0;padding-left:18px;color:#c4d0dc}ul.how li{margin:5px 0}
+</style>
+<div class="panel">
+  <div class="grid">
+    <label class="f">Red <select id="selA"></select></label>
+    <label class="f">Blue <select id="selB"></select></label>
+    <label class="f">Players per team <select id="size"><option value="3" selected>3 vs 3</option><option value="5">5 vs 5</option><option value="10">10 vs 10 (watch only)</option></select></label>
+    <label class="f">Match length (total flicks) <select id="turns"><option value="10">20 (short)</option><option value="15">30</option><option value="25" selected>50</option><option value="50">100</option><option value="100">200 (long)</option></select></label>
+    <label class="f">Chaos: <b id="chaosV">1.0</b> <input type="range" id="chaos" min="0" max="2" step="0.25" value="1"></label>
+  </div>
+  <div class="row">
+    <button class="btn pri" id="newG">Start game</button>
+    <span style="color:var(--mut);font-size:13px">Speed</span>
+    <button class="btn" data-sp="1">1×</button><button class="btn on" data-sp="3">3×</button><button class="btn" data-sp="8">8×</button><button class="btn" data-sp="25">25×</button>
+    
+  </div>
+  <div class="mid" id="tally" style="text-align:left;margin-top:8px"></div>
+</div>
+
+<details class="panel" id="wizP" open>
+  <summary>Training: step by step</summary>
+  <div class="grid" style="margin-top:10px">
+    <label class="f">1. Pick your team <select id="wzTeam"></select></label>
+    <label class="f">Or create a new team <span style="display:flex;gap:6px"><input type="text" id="wzName" maxlength="20" placeholder="name" style="min-width:0;flex:1"><select id="wzFrom" style="max-width:46%"></select><button class="btn" id="wzNew">Create</button></span></label>
+  </div>
+  <div id="wzStatus" style="margin:10px 0 6px;font-size:13px"></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 0 8px"><input type="checkbox" id="mlWorld"> <span>Also use the World League lessons learned for "Train on mistakes"</span></label><div id="lesInfo" style="font-size:12px;color:var(--mut);margin:-4px 0 8px"></div>
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><div id="wzElo" style="font-size:20px;font-weight:700;min-width:120px">Elo –</div><canvas id="wzEloC" width="240" height="44" style="flex:1;max-width:240px;height:44px"></canvas><button class="btn" id="wzMeas">Measure Elo</button></div>
+  <div id="wzRec" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px"></div>
+  <div style="font-size:12px;color:var(--mut);margin-bottom:6px">2. Or choose what to practise yourself:</div>
+  <div class="grid" id="wzCards"></div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="wzAuto">Train automatically (all steps, until Stop)</button><button class="btn" id="wzStop">Stop</button></div>
+  <div id="wzProg" style="margin-top:10px;font-size:12px;min-height:16px"></div>
+  <div class="bar"><i id="wzBar"></i></div>
+  <div style="margin-top:12px;font-size:12px;color:var(--mut)">Ranking (Elo, all teams, current format)</div>
+  <div class="row" style="margin:6px 0"><button class="btn" id="wzRankGo">Update ranking</button></div>
+  <div id="wzRank" style="font-size:13px"></div>
+  <details style="margin-top:8px"><summary style="font-size:13px;color:var(--mut);cursor:pointer">Training log</summary>
+  <div id="wzLog" style="margin-top:6px;font-size:12px;color:var(--mut)"></div></details>
+</details>
+
+<details class="panel" id="trainP">
+  <summary>Advanced: all training buttons and settings</summary>
+  <p style="color:var(--mut);margin:8px 0 0;font-size:13px">Neuro-evolution: 40 networks play each other, the best of earlier generations and the simple bot. The best get children with mutations. Each team has its own brain. A new team starts empty or as a <b>copy of another brain</b> (Aarhus/Berlin or an own team). Training then always continues from the current brain of the chosen team. Every 5 generations the training holds an internal league: the saved brain, the best of this generation, the elite and earlier versions play home and away against each other and against the bot and Aarhus, Berlin and Chicago. If a new version clearly wins (at least 8 points more, because a league of 3 rounds is still noisy), it becomes your team's brain; otherwise the saved brain stays and training continues from that brain. The <b>Trainer: learn basics</b> button lets a trainer work out the best flick itself (searching with simulation) and teaches it straight to the network, in about 10 seconds: the basic skills are drilled in rather than tried out. The "basics" type first only practises shooting at goal without defenders or keeper. With "Training type" you can also practise short standard situations (shooting at an open goal, with keeper, sharp angle and from distance, finishing, build-up, 1-on-1, counter, corner, clearing, defending with a block flick, free kick). With "Train against" you pick a fixed sparring partner (Aarhus/Berlin or another team); it plays 2 of the 6 matches per network, the rest stays the normal mix. Teams appear under Red and Blue.</p>
+  <div class="grid" style="margin-top:10px">
+    <label class="f">New team: name <input type="text" id="tmName" maxlength="20" placeholder="e.g. Fury"></label>
+    <label class="f">Start with the brain of <select id="tmFrom"></select></label>
+    <label class="f">Colours: rim and centre <span style="display:flex;gap:6px"><input type="color" id="tmRim"><input type="color" id="tmMid"></span></label>
+    <label class="f">Training approach <select id="tmMode"><option value="win" selected>New: learns what contributes to winning</option><option value="old">Old: fixed sub-goals</option></select></label>
+    <div style="display:flex;align-items:flex-end"><button class="btn" id="tmNew">Create team</button></div>
+  </div>
+  <div class="grid" style="margin-top:10px">
+    <label class="f">Team you are training <select id="trTeam"></select></label>
+    <label class="f">Colours of this team <span style="display:flex;gap:6px"><input type="color" id="tcRim"><input type="color" id="tcMid"></span></label>
+    <label class="f">Name of this team <span style="display:flex;gap:6px"><input type="text" id="tcName" maxlength="20" style="min-width:0;flex:1"><button class="btn" id="tcRename">Rename</button></span></label>
+    <div style="display:flex;align-items:flex-end"><button class="btn" id="tmCities">All own teams: city name</button></div>
+    <label class="f">Train against <select id="trOpp"></select></label>
+    <label class="f">View exercise <select id="scKind"></select></label>
+    <div style="display:flex;align-items:flex-end"><button class="btn" id="scGo">Show exercise</button></div>
+    <label class="f">Training type <select id="trMode"><option value="mix" selected>Mix: matches + scenarios</option><option value="match">Matches only</option><option value="scen">Scenarios only</option><option value="basic">Basics only: shooting without defenders</option></select></label>
+    <div style="display:flex;align-items:flex-end"><button class="btn" id="tmDel">Delete team</button></div>
+  </div>
+
+  <div class="row">
+    <button class="btn pri" id="trGo">Start training</button>
+    <button class="btn" id="trReset">Reset</button>
+    <button class="btn" id="trSchool">Trainer: learn basics</button>
+  </div>
+  <div class="kv">
+    <div>Generation<b id="kGen">0</b></div><div>Best fitness<b id="kBest">–</b></div><div>Average<b id="kAvg">–</b></div><div>Against simple bot (W-D-L)<b id="kBot">–</b></div>
+  </div>
+  <div class="bar"><i id="trBar"></i></div>
+  <div id="trLeague" style="margin-top:8px;font-size:12px;color:var(--mut)"></div>
+  <div id="trWts" style="margin-top:6px;font-size:12px;color:var(--mut)"></div>
+  <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:13px">Learning from mistakes</b>
+    <div id="mlInfo" style="margin:6px 0;font-size:12px;color:var(--mut)"></div>
+    <div class="row"><button class="btn pri" id="mlGo">Train on mistakes</button><button class="btn" id="mlClear">Clear lessons</button></div>
+    <div id="mlRes" style="margin-top:6px;font-size:12px;color:var(--mut)"></div></div>
+  <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:13px">From all angles (finishing)</b>
+    <div style="margin:6px 0;font-size:12px;color:var(--mut)">5 lines (from halfway into the attacking half to just before the goal line) x 10 ball positions x 30 piece spots = 1500 situations. The defenders stand far away. For each situation the Trainer searches for a shot that scores and the network learns it. The brain is only replaced if it scores more often and the match score does not drop noticeably.</div>
+    <div class="grid" style="margin:0 0 8px"><label class="f">Mix <select id="cgMix"><option value="1,4,0">20% angles · 80% normal (safe)</option><option value="1,3,1" selected>20% angles · 60% normal · 20% own mistakes</option><option value="1,1.7,0">37% angles · 63% normal</option><option value="1,0,0">Angles only (risk of forgetting)</option></select></label>
+    <label class="f">Situations per round <select id="cgN"><option value="600">600 (fast, random)</option><option value="1500">1500 (all once)</option><option value="3000" selected>3000 (all twice)</option></select></label></div>
+    <div class="row"><button class="btn pri" id="cgGo">Train from all angles</button><button class="btn" id="cgMeasure">Measure angles</button></div>
+    <div id="cgRes" style="margin-top:6px;font-size:12px;color:var(--mut)"></div>
+    <h4 style="margin:14px 0 6px">Defending from all positions</h4>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:6px">For 2000 random attacking positions the Trainer searches for the best block; the network learns it. Measurement: how often the attacker (Aarhus) scores afterwards (lower is better).</div>
+    <div class="row"><button class="btn pri" id="dfGo">Train defending</button></div>
+    <div id="dfRes" style="margin-top:6px;font-size:12px;color:var(--mut)"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"><div style="flex:1 1 240px;max-width:360px"><div id="cgT1" style="font-size:12px;color:var(--mut)">Vóór</div><canvas id="cgM1" width="360" height="432" style="width:100%;border-radius:8px;background:#12301f"></canvas></div><div style="flex:1 1 240px;max-width:360px"><div id="cgT2" style="font-size:12px;color:var(--mut)">Na</div><canvas id="cgM2" width="360" height="432" style="width:100%;border-radius:8px;background:#12301f"></canvas></div></div>
+  </div>
+  <div id="kLog" style="margin-top:8px;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums"></div>
+  <canvas id="ch" width="600" height="96" style="margin-top:10px"></canvas>
+  <label class="f" style="margin-top:10px">Brain of the chosen team as JSON (copy or paste)<textarea id="brainTx" rows="3" spellcheck="false"></textarea></label>
+  <div class="row"><button class="btn" id="brCopy">Copy</button><button class="btn" id="brLoad">Load into this team</button><span id="brMsg" style="color:var(--mut);font-size:13px"></span></div>
+</details>
+
+<details class="panel" id="wcP">
+  <summary>World League: 8 divisions, play-ins and play-offs</summary>
+  <p style="color:var(--mut);margin:8px 0;font-size:13px">8 divisions (regions) of 16 teams, home and away. The number 1s go straight to the play-offs. The number 2s and 8 wildcards play the play-ins (best of 3). The wildcards are distributed by division strength (average Elo): a strong division gets more, and within a division they go to the highest-finishing teams from 3rd place down. Elo only comes from played league matches (division, play-ins, play-offs; start 1500, K=20, updated per phase like chess per tournament: after the divisions, after the play-ins and after each play-off round) and is kept across seasons. Then the play-offs with 16 teams: best of 3, 3, 5 and 7 (final), always highest Elo against lowest Elo. Strong divisions thus get more spots. All play-off results are kept.</p>
+  <div class="grid"><label class="f">Players per team <select id="wcSize"><option value="3" selected>3 vs 3</option><option value="5">5 vs 5</option></select></label><label class="f">Match length (total flicks) <select id="wcTurns"><option value="10">20 (short)</option><option value="15" selected>30</option><option value="25">50</option><option value="50">100</option></select></label></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="wcLes" checked> <span>Store mistakes and chances from the play-ins on in the World League lessons learned</span></label><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="wcLearn" checked> <span>The loser of each match does a learning round based on the lessons learned of that match (slower)</span></label>
+  <div id="wcLesInfo" style="font-size:12px;color:var(--mut);margin-top:2px"></div>
+  <div class="row" style="margin-top:8px"><button class="btn pri" id="wcGo">Play season</button><button class="btn" id="wcWorld">Redistribute teams</button><button class="btn" id="wcNew">New world</button><button class="btn" id="wcLesClear">Clear lessons learned</button></div>
+  <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px"><div style="font-size:13px;margin-bottom:4px">Train a whole division (all teams one after another)</div>
+  <div class="grid"><label class="f">Division <select id="wcTrDiv"></select></label><label class="f">What to train <select id="wcTrMode"><option value="all">All steps (slow, ~5 min per team)</option><option value="quick">Quick: finishing + defending (~30 s per team)</option><option value="world">World League learning only (~30 s per team)</option></select></label><label class="f">Rounds per team <select id="wcTrRounds"><option>1</option><option>2</option><option>3</option><option value="inf">Until I stop (keep going)</option></select></label></div>
+  <div class="row" style="margin-top:6px"><button class="btn pri" id="wcTrGo">Train whole division</button></div>
+  <div style="font-size:12px;color:var(--mut);margin-top:4px">City teams become own teams as soon as it is their turn. Fixed built-in teams and Singapore are skipped. Progress is in the training wizard log.</div></div>
+  <div id="wcMsg" style="margin-top:6px;color:var(--mut);font-size:13px"></div>
+  <div class="bar"><i id="wcBar"></i></div>
+  <label class="f" style="margin-top:8px">View <select id="wcView"></select></label>
+  <div id="wcOut" style="margin-top:8px;font-size:13px;overflow-x:auto"></div>
+</details>
+
+<details class="panel" id="lgP">
+  <summary>Top 16 League (home and away)</summary>
+  <p style="color:var(--mut);margin:8px 0;font-size:13px">The 16 teams with the highest Elo of the World League (all divisions, including city teams) play each other here. Each pair plays a home and an away match per round (home = Red). 3 points for a win, 1 for a draw. You choose players per team and match length below; the chaos comes from the setting in the game at the top.</p>
+  <div id="lgList" class="lgl"></div>
+  <div class="grid" style="margin-top:8px"><label class="f">Players per team <select id="lgSize"><option value="3" selected>3 vs 3</option><option value="5">5 vs 5</option></select></label><label class="f">Match length (total flicks) <select id="lgTurns"><option value="10">20 (short)</option><option value="15">30</option><option value="25" selected>50</option><option value="50">100</option><option value="100">200 (long)</option></select></label><label class="f">Number of rounds (home + away against all others) <input type="number" id="lgRounds" min="1" max="20" value="2"></label></div>
+  
+  <div class="grid" style="margin-top:8px"><label class="f">Play-offs after the league <select id="lgPO"><option value="0">Off</option><option value="4" selected>Top 4</option><option value="8">Top 8</option><option value="16">Top 16</option></select></label><label class="f">Series (final +2) <select id="lgBo"><option value="1">1 match</option><option value="3" selected>best of 3</option><option value="5">best of 5</option></select></label></div>
+  <div class="row"><button class="btn pri" id="lgGo">Start league</button><button class="btn" id="lgReset">Clear standings</button><button class="btn" id="lgPOGo">Replay play-offs</button><span id="lgMsg" style="color:var(--mut);font-size:13px"></span></div>
+  <div class="bar"><i id="lgBar"></i></div>
+  <div style="overflow-x:auto;margin-top:8px"><table class="lg" id="lgT"></table></div>
+  <div id="lgLast" style="margin-top:6px;font-size:12px;color:var(--mut)"></div>
+  <div id="lgPOBox" style="margin-top:10px;font-size:13px"></div>
+</details>
+
+<details class="panel">
+  <summary>How does it work?</summary>
+  <ul class="how">
+    <li><b>Controls:</b> grab one of your pieces and drag backwards, like a slingshot. The arrow shows where it will go; the cone is the uncertainty.</li>
+    <li><b>Why not deterministic:</b> the collision physics is exact, but your flick gets noise. The harder you shoot, the wider the cone. Soft passes are accurate, a hard shot is a gamble. The Chaos slider scales this (0 = purely deterministic).</li>
+    <li><b>Subbuteo rules (as built in):</b> after each flick everything rolls out. You <b>keep possession</b> and flick again as long as your flicked piece touches the ball and the ball then touches no opponent. Possession goes to the other side on: a <b>miss</b>, <b>ball touches opponent</b>, a <b>foul</b> (your piece touches an opponent first, then the ball) or a <b>goal</b> (the other side kicks off). The same piece may flick at most <b>3 times in a row</b> (badge 1/3 – 3/3 above the piece).</li><li><b>Block flick:</b> if the attacker keeps possession, the defender may flick one of their own pieces (or skip) before the attacker continues. It must not touch or move the ball or the attackers; if it does, the block is reverted. The simple bot picks its block with a rule of thumb (a piece on the line between ball and own goal). An NN team decides for itself whether a block is needed, which piece and where to: that is an extra output of the network, trained with a reward for how much the attacker's goal closes up.</li><li><b>What I simplified:</b> the boards keep the ball in (so no throw-in or corner), no offside, and after a foul the free flick is simply possession for the opponent without moving pieces.</li>
+    <li><b>3v3 or 5v5:</b> the network scores each piece separately, so the same architecture works for both formations. Aarhus and Berlin were trained separately per format; 5v5 is busier and gives more fouls and blocked lines.</li>
+    <li><b>The network:</b> a small MLP (20 inputs, 16 hidden, 5 outputs) with weights shared per piece. It scores each of its own pieces, picks the highest and aims at a point around the ball in a goal-oriented coordinate system. The side is mirrored, so one brain can play both Red and Blue.</li>
+    <li><b>Learning:</b> no backprop (the noise and collisions are not differentiable), but evolution. Fitness = goal difference + win bonus + some territory gain and ball contact as a start-up aid, plus a reward for blocks that shield the goal (and a penalty for block fouls).</li>
+  </ul>
+</details>
+</div>
+
+<script>
+/*CORE*/
+</script>
+<script>
+const CHAMP=/*CHAMP*/;
+const CHAMP2=/*CHAMP2*/;
+const CHAMP5A=/*CHAMP5A*/;
+const CHAMP5B=/*CHAMP5B*/;
+const CHAMP3C=/*CHAMP3C*/;
+const CHAMP5C=/*CHAMP5C*/;
+/*UI*/
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# -*- coding: utf-8 -*-
+P3 = [
+("'Mens'","'Human'"),("'Mijn team 1'","'My team 1'"),("'Leeg (begin vanaf nul)'","'Empty (start from scratch)'"),
+("'Meting mislukt: '","'Measurement failed: '"),
+("'Stap '","'Step '"),("'generatie '","'generation '"),("'Ronde '","'Round '"),("'Ronde'","'Round'"),
+("'beste gen '","'best gen '"),("'eerder '","'earlier '"),
+("Laatste (thuis eerst): ","Latest (home first): "),
+("' van '","' of '"),("' ronde'","' round'"),("' tegen '","' vs '"),
+("'Seizoen '","'Season '"),("\">Seizoen ","\">Season "),
+("'Divisie '","'Division '"),("\">Divisie ","\">Division "),
+("'Ptn'","'Pts'"),("'W-G-V'","'W-D-L'"),("'Resultaat'","'Result'"),("'Szn'","'Ssn'"),
+("' titel'","' title'"),("' finale'","' final'"),
+("'Sp', 'W', 'G', 'V', 'Voor', 'Tegen'","'P', 'W', 'D', 'L', 'GF', 'GA'"),
+("'Tegendoelpunt'","'Goal conceded'"),("'Divisie'","'Division'"),("</b> titel'","</b> title'"),
+("fillText('beste'","fillText('best'"),("fillText('gemiddeld'","fillText('average'"),
+("margin-top:8px\">Bekijk <select","margin-top:8px\">View <select"),
+("'Finale'","'Final'"),
+("'terreinwinst', 'balcontact', 'overtredingen', 'blokwinst', 'blokfouten', 'schieten op doel', 'veel verplaatsen'","'territory gain', 'ball contact', 'fouls', 'block gain', 'block fouls', 'shooting at goal', 'lots of movement'"),
+("name: 'opgeslagen'","name: 'saved'"),
+("/Hoeken [\\d.]+% → [\\d.]+%/","/Angles [\\d.]+% → [\\d.]+%/"),
+]
